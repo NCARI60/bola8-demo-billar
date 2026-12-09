@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TV Mesa de Billar — BOLA 8 PRO</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --panel: #101722;
+      --card: #151e2c;
+      --border: #263347;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --gold: #f59e0b;
+      --info: #3b82f6;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Barra superior discreta de control de TV */
+    .tv-control-bar {
+      background: rgba(16, 23, 34, 0.94);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 30;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    .tv-control-bar.collapsed {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .tv-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.92rem; }
+    .tv-controls-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    select, input, button {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-family: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { filter: brightness(1.12); }
+    .btn-primary { background: var(--emerald); color: #052e1e; border-color: transparent; }
+    .btn-gold { background: var(--gold); color: #1b1200; border-color: transparent; }
+
+    .floating-restore-btn {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 40;
+      background: rgba(16, 23, 34, 0.72);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      opacity: 0.45;
+      transition: opacity 0.2s;
+    }
+    .floating-restore-btn:hover { opacity: 1; color: var(--text); }
+    .hidden { display: none !important; }
+
+    /* Contenedor principal de layouts */
+    .tv-stage {
+      flex: 1;
+      display: grid;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* Distribuciones */
+    .tv-stage.layout-split-left {
+      grid-template-columns: 7fr 3fr;
+      grid-template-rows: 1fr;
+    }
+    .tv-stage.layout-split-right {
+      grid-template-columns: 3fr 7fr;
+      grid-template-rows: 1fr;
+    }
+    .tv-stage.layout-split-right .video-pane { order: 2; }
+    .tv-stage.layout-split-right .consume-pane { order: 1; border-left: none; border-right: 1px solid var(--border); }
+
+    .tv-stage.layout-top-bottom {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr auto;
+    }
+    .tv-stage.layout-top-bottom .consume-pane {
+      border-left: none;
+      border-top: 1px solid var(--border);
+      padding: 12px 20px;
+    }
+
+    .tv-stage.layout-pip {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+    .tv-stage.layout-pip .consume-pane {
+      position: absolute;
+      width: 340px;
+      max-height: 78vh;
+      background: rgba(12, 18, 28, 0.86);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+      z-index: 20;
+    }
+    .tv-stage.layout-pip.pip-bottom-right .consume-pane { bottom: 20px; right: 20px; }
+    .tv-stage.layout-pip.pip-bottom-left .consume-pane { bottom: 20px; left: 20px; }
+    .tv-stage.layout-pip.pip-top-right .consume-pane { top: 20px; right: 20px; }
+    .tv-stage.layout-pip.pip-top-left .consume-pane { top: 20px; left: 20px; }
+
+    /* Panel de Video Musical */
+    .video-pane {
+      position: relative;
+      background: #030508;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 0;
+    }
+    .video-pane video,
+    .video-pane iframe,
+    .video-pane canvas {
+      width: 100%;
+      height: 100%;
+      border: none;
+      object-fit: cover;
+      display: block;
+    }
+    .video-now-playing {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      background: rgba(0, 0, 0, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    /* Panel de Detalle de Consumo */
+    .consume-pane {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .tv-header-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .tv-header-box h1 { font-size: 1.25rem; line-height: 1.2; }
+    .tv-header-box small { color: var(--muted); font-size: 0.78rem; }
+
+    .status-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .status-badge.occupied { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .status-badge.available { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .status-badge.paused { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.4); }
+    .status-badge.reserved { background: rgba(59, 130, 246, 0.22); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .status-badge.maintenance { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .timer-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .timer-big {
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .timer-sub { font-size: 0.76rem; color: var(--muted); }
+
+    .items-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+    }
+    .items-section h2 {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+    .items-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .consume-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+    }
+
+    .total-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.05));
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .total-box span { font-size: 0.9rem; color: #a7f3d0; font-weight: 600; }
+    .total-box strong { font-size: 1.7rem; color: var(--emerald); font-variant-numeric: tabular-nums; }
+
+    /* Diseño compacto horizontal cuando es top-bottom */
+    .tv-stage.layout-top-bottom .consume-pane {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .tv-stage.layout-top-bottom .tv-header-box { border-bottom: none; padding-bottom: 0; min-width: 220px; }
+    .tv-stage.layout-top-bottom .items-section { max-width: 440px; max-height: 92px; }
+    .tv-stage.layout-top-bottom .total-box { min-width: 220px; }
+
+    .idle-welcome {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .promo-banner {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="tvControlBar" class="tv-control-bar">
+    <div class="tv-brand">
+      <span>📺</span>
+      <span id="tvBarTitle">TV DE MESA</span>
+    </div>
+    <div class="tv-controls-group">
+      <label style="font-size:0.76rem;color:var(--muted)">Mesa:
+        <select id="tvTableSelect"></select>
+      </label>
+      <label style="font-size:0.76rem;color:var(--muted)">Distribución:
+        <select id="tvLayoutSelect">
+          <option value="split-left">Video Izq + Consumo Der</option>
+          <option value="split-right">Consumo Izq + Video Der</option>
+          <option value="top-bottom">Video Arriba + Barra Abajo</option>
+          <option value="pip">Video Completo + Tarjeta Flotante</option>
+        </select>
+      </label>
+      <label style="font-size:0.76rem;color:var(--muted)">Fuente Video:
+        <select id="tvSourceSelect">
+          <option value="ambient">Visualizador Musical Lounge</option>
+          <option value="local">Archivos Video Musicales (MP4/WebM)</option>
+          <option value="youtube">Enlace YouTube / Playlist</option>
+          <option value="url">URL Stream MP4 directo</option>
+          <option value="webcam">Entrada HDMI / Capturadora USB</option>
+        </select>
+      </label>
+      <input type="file" id="tvLocalFiles" accept="video/*" multiple class="hidden" />
+      <button id="btnPickLocalVideos" class="btn-primary hidden">Elegir Videos</button>
+      <button id="btnNextTrack" class="hidden">⏭ Siguiente</button>
+      <input type="text" id="tvUrlInput" placeholder="Pegar URL YouTube o MP4..." class="hidden" style="width:210px" />
+      <button id="btnApplyUrl" class="btn-primary hidden">Reproducir</button>
+      <button id="btnFullscreen" class="btn-gold">⛶ Pantalla Completa</button>
+      <button id="btnHideBar">Ocultar Barra</button>
+    </div>
+  </div>
+
+  <button id="btnShowBar" class="floating-restore-btn hidden">⚙️ Controles TV</button>
+
+  <main id="tvStage" class="tv-stage layout-split-left">
+    <section class="video-pane" id="videoPane">
+      <canvas id="ambientCanvas" width="1280" height="720"></canvas>
+      <video id="tvVideoEl" class="hidden" autoplay playsinline controls></video>
+      <iframe id="tvIframeEl" class="hidden" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+      <div class="video-now-playing" id="nowPlayingPill">🎵 Visualizador Musical Lounge</div>
+    </section>
+
+    <aside class="consume-pane" id="consumePane"></aside>
+  </main>
+
+  <script src="js/store.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      const $ = (s) => document.querySelector(s);
+
+      const STATUS_LABELS = {
+        available: "Disponible",
+        occupied: "En Juego",
+        paused: "Pausada",
+        reserved: "Reservada",
+        maintenance: "Mantenimiento"
+      };
+
+      const params = new URLSearchParams(window.location.search);
+      let selectedTableId = params.get("mesa") || "t1";
+      let localPlaylist = [];
+      let localTrackIdx = 0;
+      let webcamStream = null;
+      let activeSourceSignature = "";
+
+      function init() {
+        AppStore.load();
+        if (!AppStore.state.tables.some((t) => t.id === selectedTableId) && AppStore.state.tables.length) {
+          selectedTableId = AppStore.state.tables[0].id;
+        }
+        populateTableSelect();
+        syncControlsFromTable();
+        bindEvents();
+        renderConsumePane();
+        applyVideoSource(true);
+        startAmbientLoop();
+
+        setInterval(() => {
+          AppStore.load();
+          renderConsumePane();
+        }, 1000);
+
+        // Escucha cambios en tiempo real desde la ventana principal
+        window.addEventListener("storage", () => {
+          AppStore.load();
+          syncControlsFromTable();
+          renderConsumePane();
+          applyVideoSource(false);
+        });
+
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("bola8_tv_sync");
+          ch.onmessage = () => {
+            AppStore.load();
+            syncControlsFromTable();
+            renderConsumePane();
+            applyVideoSource(false);
+          };
+        }
+      }
+
+      function getTable() {
+        return AppStore.state.tables.find((t) => t.id === selectedTableId) || AppStore.state.tables[0];
+      }
+
+      function populateTableSelect() {
+        const sel = $("#tvTableSelect");
+        sel.innerHTML = AppStore.state.tables.map((t) =>
+          `<option value="${t.id}" ${t.id === selectedTableId ? "selected" : ""}>${AppStore.escHtml(t.name)}</option>`
+        ).join("");
+      }
+
+      function syncControlsFromTable() {
+        const t = getTable();
+        if (!t) return;
+        const tv = t.tvConfig || AppStore.defaultTvConfig(1);
+        $("#tvBarTitle").textContent = `${tv.tvName || "TV"} · ${t.name}`;
+        $("#tvLayoutSelect").value = tv.layout || "split-left";
+        $("#tvSourceSelect").value = tv.sourceType || "ambient";
+        if (tv.videoUrl && document.activeElement !== $("#tvUrlInput")) {
+          $("#tvUrlInput").value = tv.videoUrl;
+        }
+        applyLayoutClass(tv.layout, tv.pipCorner);
+        toggleSourceInputs(tv.sourceType);
+      }
+
+      function applyLayoutClass(layout, pipCorner) {
+        const stage = $("#tvStage");
+        stage.className = "tv-stage layout-" + (layout || "split-left") + " pip-" + (pipCorner || "bottom-right");
+      }
+
+      function toggleSourceInputs(sourceType) {
+        $("#btnPickLocalVideos").classList.toggle("hidden", sourceType !== "local");
+        $("#btnNextTrack").classList.toggle("hidden", sourceType !== "local" || localPlaylist.length < 2);
+        const needUrl = sourceType === "youtube" || sourceType === "url";
+        $("#tvUrlInput").classList.toggle("hidden", !needUrl);
+        $("#btnApplyUrl").classList.toggle("hidden", !needUrl);
+      }
+
+      function toYoutubeEmbed(rawUrl) {
+        if (!rawUrl) return "";
+        try {
+          const u = new URL(rawUrl.trim());
+          const list = u.searchParams.get("list");
+          let vid = u.searchParams.get("v");
+          if (!vid && u.hostname.includes("youtu.be")) {
+            vid = u.pathname.replace("/", "");
+          }
+          if (!vid && u.pathname.includes("/embed/")) {
+            vid = u.pathname.split("/embed/")[1].split("/")[0];
+          }
+          if (list && !vid) {
+            return `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(list)}&autoplay=1&loop=1`;
+          }
+          if (vid) {
+            return `https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&loop=1&playlist=${encodeURIComponent(vid)}${list ? "&list=" + encodeURIComponent(list) : ""}`;
+          }
+        } catch (_e) {}
+        return rawUrl;
+      }
+
+      function stopWebcam() {
+        if (webcamStream) {
+          webcamStream.getTracks().forEach((tr) => tr.stop());
+          webcamStream = null;
+        }
+      }
+
+      async function applyVideoSource(force) {
+        const t = getTable();
+        if (!t) return;
+        const tv = t.tvConfig || AppStore.defaultTvConfig(1);
+        const sig = `${t.id}|${tv.sourceType}|${tv.videoUrl}|${tv.deviceId}`;
+        if (!force && sig === activeSourceSignature) return;
+        activeSourceSignature = sig;
+
+        const canvas = $("#ambientCanvas");
+        const videoEl = $("#tvVideoEl");
+        const iframeEl = $("#tvIframeEl");
+        const pill = $("#nowPlayingPill");
+
+        canvas.classList.add("hidden");
+        videoEl.classList.add("hidden");
+        iframeEl.classList.add("hidden");
+
+        if (tv.sourceType !== "webcam") stopWebcam();
+        if (tv.sourceType !== "youtube") iframeEl.src = "about:blank";
+        if (tv.sourceType !== "url" && tv.sourceType !== "local" && tv.sourceType !== "webcam") {
+          videoEl.pause();
+          videoEl.removeAttribute("src");
+          videoEl.srcObject = null;
+        }
+
+        if (tv.sourceType === "youtube" && tv.videoUrl) {
+          iframeEl.src = toYoutubeEmbed(tv.videoUrl);
+          iframeEl.classList.remove("hidden");
+          pill.textContent = "📺 YouTube Musical Conectado";
+        } else if (tv.sourceType === "url" && tv.videoUrl) {
+          videoEl.src = tv.videoUrl;
+          videoEl.loop = true;
+          videoEl.classList.remove("hidden");
+          videoEl.play().catch(() => {});
+          pill.textContent = "🎬 Stream de Video en Reproducción";
+        } else if (tv.sourceType === "local" && localPlaylist.length > 0) {
+          playLocalTrack(localTrackIdx);
+        } else if (tv.sourceType === "webcam") {
+          try {
+            const constraints = {
+              video: tv.deviceId ? { deviceId: { exact: tv.deviceId } } : true,
+              audio: true
+            };
+            webcamStream = await navigator.mediaDevices.getUserMedia(constraints);
+            videoEl.srcObject = webcamStream;
+            videoEl.classList.remove("hidden");
+            videoEl.play().catch(() => {});
+            pill.textContent = "🔌 Entrada HDMI / Capturadora en Vivo";
+          } catch (_err) {
+            try {
+              webcamStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+              videoEl.srcObject = webcamStream;
+              videoEl.classList.remove("hidden");
+              videoEl.play().catch(() => {});
+              pill.textContent = "🔌 Entrada Video Activa (sin audio)";
+            } catch (_e2) {
+              canvas.classList.remove("hidden");
+              pill.textContent = "⚠️ Conecta o selecciona fuente de video";
+            }
+          }
+        } else {
+          canvas.classList.remove("hidden");
+          pill.textContent = tv.sourceType === "local"
+            ? "🎵 Haz clic en 'Elegir Videos' para cargar tus videos musicales"
+            : "🎵 Visualizador Musical Lounge · " + AppStore.state.settings.clubName;
+        }
+      }
+
+      function playLocalTrack(idx) {
+        if (!localPlaylist.length) return;
+        localTrackIdx = ((idx % localPlaylist.length) + localPlaylist.length) % localPlaylist.length;
+        const track = localPlaylist[localTrackIdx];
+        const videoEl = $("#tvVideoEl");
+        $("#ambientCanvas").classList.add("hidden");
+        $("#tvIframeEl").classList.add("hidden");
+        videoEl.classList.remove("hidden");
+        videoEl.src = track.url;
+        videoEl.loop = localPlaylist.length === 1;
+        videoEl.play().catch(() => {});
+        $("#nowPlayingPill").textContent = `🎶 (${localTrackIdx + 1}/${localPlaylist.length}) ${track.name}`;
+      }
+
+      function renderConsumePane() {
+        const t = getTable();
+        if (!t) return;
+        const pane = $("#consumePane");
+        const tv = t.tvConfig || AppStore.defaultTvConfig(1);
+        const clubName = AppStore.state.settings.clubName;
+
+        if (t.status === "occupied" || t.status === "paused") {
+          const calc = AppStore.calculateTableCharge(t);
+          const items = t.session.items || [];
+          pane.innerHTML = `
+            <div class="tv-header-box">
+              <div>
+                <small>${AppStore.escHtml(clubName)}</small>
+                <h1>${AppStore.escHtml(t.name)}</h1>
+                <small>Cliente: <strong>${AppStore.escHtml(t.session.clientName)}</strong></small>
+              </div>
+              <span class="status-badge ${t.status}">${STATUS_LABELS[t.status]}</span>
+            </div>
+
+            <div class="timer-card">
+              <div>
+                <div class="timer-sub">Tiempo de Mesa</div>
+                <div class="timer-big">${AppStore.formatDuration(calc.elapsedMs)}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="timer-sub">Tarifa (${AppStore.formatMoney(calc.effectiveRate)}/h)</div>
+                <strong style="font-size:1.15rem;color:var(--text)">${AppStore.formatMoney(calc.timeCharge)}</strong>
+              </div>
+            </div>
+
+            <div class="items-section">
+              <h2>Detalle de Consumo (${items.reduce((a, i) => a + i.qty, 0)} art.)</h2>
+              <div class="items-list">
+                ${items.length ? items.map((it) => `
+                  <div class="consume-row">
+                    <span><strong>${it.qty}x</strong> ${AppStore.escHtml(it.name)}</span>
+                    <strong>${AppStore.formatMoney(it.price * it.qty)}</strong>
+                  </div>
+                `).join("") : `<div class="consume-row" style="color:var(--muted)"><span>Sin consumos de bar/tienda aún</span><span>${AppStore.formatMoney(0)}</span></div>`}
+              </div>
+            </div>
+
+            <div class="total-box">
+              <span>TOTAL ACUMULADO</span>
+              <strong>${AppStore.formatMoney(calc.subtotal)}</strong>
+            </div>
+            <div class="promo-banner">${AppStore.escHtml(tv.promoText || "")}</div>
+          `;
+        } else {
+          pane.innerHTML = `
+            <div class="tv-header-box">
+              <div>
+                <small>${AppStore.escHtml(clubName)}</small>
+                <h1>${AppStore.escHtml(t.name)}</h1>
+              </div>
+              <span class="status-badge ${t.status}">${STATUS_LABELS[t.status]}</span>
+            </div>
+            <div class="idle-welcome">
+              <div style="font-size:2.4rem">🎱</div>
+              <strong style="font-size:1.15rem">${t.status === "reserved" ? "Mesa Reservada" : "Mesa Disponible"}</strong>
+              <p style="color:var(--muted);font-size:0.88rem">Tarifa por hora: <strong style="color:var(--emerald)">${AppStore.formatMoney(t.ratePerHour)}</strong></p>
+              <p style="color:var(--muted);font-size:0.82rem">${AppStore.escHtml(tv.promoText || "¡Solicita la apertura de mesa en Recepción o Caja!")}</p>
+            </div>
+            <div class="total-box">
+              <span>HORA ACTUAL</span>
+              <strong style="font-size:1.3rem">${new Date().toLocaleTimeString("es-ES")}</strong>
+            </div>
+          `;
+        }
+      }
+
+      function startAmbientLoop() {
+        const canvas = $("#ambientCanvas");
+        const ctx = canvas.getContext("2d");
+        const bars = 42;
+        function draw(ts) {
+          if (!canvas.classList.contains("hidden")) {
+            const w = canvas.width;
+            const h = canvas.height;
+            const grd = ctx.createLinearGradient(0, 0, w, h);
+            grd.addColorStop(0, "#071411");
+            grd.addColorStop(0.5, "#0b1322");
+            grd.addColorStop(1, "#160d20");
+            ctx.fillStyle = grd;
+            ctx.fillRect(0, 0, w, h);
+
+            // Ambient spectrum bars
+            const bw = (w - 160) / bars;
+            for (let i = 0; i < bars; i++) {
+              const amp = 0.25 + 0.65 * Math.abs(Math.sin(ts * 0.0022 + i * 0.38)) * Math.abs(Math.cos(ts * 0.0013 + i * 0.17));
+              const bh = amp * (h * 0.42);
+              const x = 80 + i * bw;
+              const y = h - 75 - bh;
+              ctx.fillStyle = i % 2 === 0 ? "rgba(16, 185, 129, 0.35)" : "rgba(245, 158, 11, 0.28)";
+              ctx.fillRect(x, y, bw - 6, bh);
+            }
+
+            // Center lounge emblem
+            ctx.fillStyle = "rgba(255,255,255,0.88)";
+            ctx.font = "bold 46px Segoe UI, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(AppStore.state.settings.clubName || "BOLA 8 CLUB", w / 2, h * 0.36);
+
+            const t = getTable();
+            ctx.fillStyle = "rgba(16, 185, 129, 0.9)";
+            ctx.font = "600 24px Segoe UI, sans-serif";
+            ctx.fillText(t ? t.name : "Salón de Billar", w / 2, h * 0.44);
+          }
+          requestAnimationFrame(draw);
+        }
+        requestAnimationFrame(draw);
+      }
+
+      function saveTvPatch(patch) {
+        const t = getTable();
+        if (!t) return;
+        t.tvConfig = Object.assign({}, t.tvConfig || AppStore.defaultTvConfig(1), patch);
+        AppStore.save();
+        syncControlsFromTable();
+        applyVideoSource(true);
+      }
+
+      function bindEvents() {
+        $("#tvTableSelect").addEventListener("change", (e) => {
+          selectedTableId = e.target.value;
+          const url = new URL(window.location.href);
+          url.searchParams.set("mesa", selectedTableId);
+          window.history.replaceState({}, "", url.toString());
+          syncControlsFromTable();
+          renderConsumePane();
+          applyVideoSource(true);
+        });
+
+        $("#tvLayoutSelect").addEventListener("change", (e) => {
+          saveTvPatch({ layout: e.target.value });
+        });
+
+        $("#tvSourceSelect").addEventListener("change", (e) => {
+          saveTvPatch({ sourceType: e.target.value });
+        });
+
+        $("#btnPickLocalVideos").addEventListener("click", () => $("#tvLocalFiles").click());
+        $("#tvLocalFiles").addEventListener("change", (e) => {
+          const files = Array.from(e.target.files || []);
+          if (!files.length) return;
+          localPlaylist.forEach((p) => URL.revokeObjectURL(p.url));
+          localPlaylist = files.map((f) => ({ name: f.name, url: URL.createObjectURL(f) }));
+          localTrackIdx = 0;
+          toggleSourceInputs("local");
+          playLocalTrack(0);
+        });
+        $("#tvVideoEl").addEventListener("ended", () => {
+          if ($("#tvSourceSelect").value === "local" && localPlaylist.length > 1) {
+            playLocalTrack(localTrackIdx + 1);
+          }
+        });
+        $("#btnNextTrack").addEventListener("click", () => playLocalTrack(localTrackIdx + 1));
+
+        $("#btnApplyUrl").addEventListener("click", () => {
+          saveTvPatch({ videoUrl: $("#tvUrlInput").value.trim() });
+        });
+
+        $("#btnFullscreen").addEventListener("click", () => {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          } else {
+            document.exitFullscreen().catch(() => {});
+          }
+        });
+
+        $("#btnHideBar").addEventListener("click", () => {
+          $("#tvControlBar").classList.add("collapsed");
+          $("#btnShowBar").classList.remove("hidden");
+        });
+        $("#btnShowBar").addEventListener("click", () => {
+          $("#tvControlBar").classList.remove("collapsed");
+          $("#btnShowBar").classList.add("hidden");
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
+    })();
+  </script>
+</body>
+</html>

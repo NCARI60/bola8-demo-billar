@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BOLA 8 PRO v2.0 — Sistema Integral de Salón de Billar, POS, TVs y Auditoría CCTV</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles_v2.css" />
+</head>
+<body>
+  <!-- PANTALLA DE LOGIN / INGRESO DE CAJERO Y ADMINISTRADOR -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-backdrop"></div>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="ball-8-badge">8</div>
+        <div>
+          <h1 id="loginClubName">BOLA 8 CLUB &amp; BILLAR</h1>
+          <p>Control de Mesas · Inventario · Caja POS · Recepción · Auditoría CCTV</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label for="loginUser">Usuario / Rol</label>
+          <select id="loginUser" required></select>
+        </div>
+        <div class="form-group">
+          <label for="loginPin">PIN de Acceso</label>
+          <input type="password" id="loginPin" inputmode="numeric" maxlength="8" placeholder="Ingrese su PIN" required autocomplete="current-password" />
+        </div>
+        <div id="loginError" class="alert-inline hidden"></div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Ingresar al Sistema</button>
+      </form>
+
+      <div class="login-quick-demo">
+        <div class="demo-title">Accesos rápidos de demostración:</div>
+        <div class="demo-pills">
+          <button type="button" class="demo-pill" data-user="admin" data-pin="1234">
+            <strong>Admin</strong><span>admin · PIN 1234</span>
+          </button>
+          <button type="button" class="demo-pill" data-user="cajero1" data-pin="1111">
+            <strong>Cajero 1</strong><span>cajero1 · PIN 1111</span>
+          </button>
+          <button type="button" class="demo-pill" data-user="recepcion" data-pin="3333">
+            <strong>Recepción</strong><span>recepcion · PIN 3333</span>
+          </button>
+        </div>
+        <div style="margin-top:12px;text-align:center">
+          <button type="button" id="btnRemoteCloudConnect" class="btn btn-xs btn-ghost">☁️ Conectar Base de Datos Online (Google Sheets)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- BARRA LATERAL -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="ball-8-badge small">8</div>
+        <div class="sidebar-brand-text">
+          <strong id="sidebarClubName">BOLA 8 PRO</strong>
+          <small id="sidebarRoleBadge">Administrador</small>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button class="nav-item active" data-view="dashboard" data-roles="admin,cajero,recepcion">
+          <span class="nav-icon">📊</span>
+          <span>Panel General</span>
+        </button>
+        <button class="nav-item" data-view="tables" data-roles="admin,cajero,recepcion">
+          <span class="nav-icon">🎱</span>
+          <span>Control de Mesas</span>
+          <span class="nav-badge" id="badgeTablesActive">0</span>
+        </button>
+        <button class="nav-item" data-view="reception" data-roles="admin,cajero,recepcion">
+          <span class="nav-icon">🛎️</span>
+          <span>Recepción &amp; Reservas</span>
+          <span class="nav-badge info" id="badgeWaitlist">0</span>
+        </button>
+        <button class="nav-item" data-view="pos" data-roles="admin,cajero">
+          <span class="nav-icon">💵</span>
+          <span>Caja &amp; Ventas POS</span>
+        </button>
+        <button class="nav-item" data-view="inventory" data-roles="admin,cajero">
+          <span class="nav-icon">📦</span>
+          <span>Inventarios</span>
+          <span class="nav-badge warn hidden" id="badgeLowStock">0</span>
+        </button>
+        <button class="nav-item" data-view="cameras" data-roles="admin">
+          <span class="nav-icon">📹</span>
+          <span>Cámaras &amp; Auditoría</span>
+          <span class="nav-badge danger hidden" id="badgeCamAlerts">0</span>
+        </button>
+        <button class="nav-item" data-view="admin" data-roles="admin">
+          <span class="nav-icon">⚙️</span>
+          <span>Administración</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-avatar" id="currentUserAvatar">A</div>
+          <div class="user-meta">
+            <div id="currentUserName">Administrador</div>
+            <small id="currentUserShift">Turno activo</small>
+          </div>
+        </div>
+        <div class="sidebar-actions">
+          <button id="btnShiftAction" class="btn btn-sm btn-outline-gold btn-block">Turno de Caja</button>
+          <button id="btnSwitchUser" class="btn btn-sm btn-ghost btn-block">Cerrar / Cambiar Usuario</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btnToggleSidebar" class="icon-btn mobile-only" title="Menú">☰</button>
+          <div>
+            <h2 id="viewTitle">Panel General</h2>
+            <p id="viewSubtitle" class="topbar-sub">Resumen operativo del salón en tiempo real</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="btn btn-sm btn-ghost" id="btnSoundToggle" title="Activar/Silenciar alertas sonoras">🔊 Sonido ON</button>
+          <button class="btn btn-sm btn-warning hidden" id="btnTableOrdersBadge" data-roles="admin,cajero" title="Pedidos entrantes desde TV / QR de mesas">🛎️ Pedidos (<span id="tableOrdersCount">0</span>)</button>
+          <div class="status-pill" id="syncStatusPill" data-roles="admin" title="Estado de sincronización Google Sheets / Offline">
+            <span class="dot"></span>
+            <span id="syncStatusText">Solo Local</span>
+          </div>
+          <div class="status-pill" id="cashStatusPill" title="Estado del turno de caja">
+            <span class="dot"></span>
+            <span id="cashStatusText">Caja Cerrada</span>
+          </div>
+          <div class="status-pill info" id="liveClockPill">
+            <span id="liveClockText">--:--:--</span>
+          </div>
+          <button class="btn btn-sm btn-secondary" id="btnQuickOpenTable" data-roles="admin,cajero,recepcion">+ Abrir Mesa</button>
+          <button class="btn btn-sm btn-primary" id="btnQuickSale" data-roles="admin,cajero">+ Venta Rápida</button>
+        </div>
+      </header>
+
+      <main class="view-container" id="viewContainer">
+        <!-- VISTA 1: DASHBOARD -->
+        <section id="view-dashboard" class="view active">
+          <div class="kpi-grid" id="dashboardKpis"></div>
+
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Estado Rápido de Mesas</h3>
+                <button class="btn btn-xs btn-ghost" data-jump="tables">Ver todas →</button>
+              </div>
+              <div id="dashTablesSummary" class="dash-tables-grid"></div>
+            </div>
+
+            <div class="card" data-roles="admin">
+              <div class="card-header">
+                <h3>Ingresos por Categoría (Hoy)</h3>
+                <span class="tag" id="dashShiftLabel">Vista Administrador</span>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="dashRevenueChart" width="460" height="220"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" data-roles="admin" style="margin-bottom:16px">
+            <div class="card-header">
+              <h3>📦 Productos con Mayor Movimiento (Proyección de Abastecimiento)</h3>
+              <span class="tag">Salidas / Ventas acumuladas vs Stock actual</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="dashTopProductsChart" width="900" height="230"></canvas>
+            </div>
+          </div>
+
+          <div class="dashboard-grid" data-roles="admin">
+            <div class="card">
+              <div class="card-header">
+                <h3>Alertas de Inventario y Auditoría</h3>
+                <button class="btn btn-xs btn-ghost" data-jump="cameras">Ir a Auditoría →</button>
+              </div>
+              <div id="dashAlertsList" class="feed-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Últimas Operaciones y Bitácora</h3>
+                <span class="tag">Tiempo real</span>
+              </div>
+              <div id="dashActivityList" class="feed-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 2: CONTROL DE MESAS -->
+        <section id="view-tables" class="view">
+          <div class="toolbar">
+            <div class="filter-pills" id="tableFilterPills">
+              <button class="pill active" data-filter="all">Todas</button>
+              <button class="pill" data-filter="available">Disponibles</button>
+              <button class="pill" data-filter="occupied">Ocupadas</button>
+              <button class="pill" data-filter="paused">Pausadas</button>
+              <button class="pill" data-filter="reserved">Reservadas</button>
+              <button class="pill" data-filter="maintenance">Mantenimiento</button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm btn-secondary" id="btnOpenTvCenter">📺 Televisores de Mesas</button>
+              <button class="btn btn-sm btn-secondary" id="btnAddTableFromView" data-roles="admin">+ Nueva Mesa</button>
+            </div>
+          </div>
+
+          <div id="tablesGrid" class="tables-grid"></div>
+        </section>
+
+        <!-- VISTA 3: RECEPCIÓN & RESERVAS -->
+        <section id="view-reception" class="view">
+          <div class="reception-layout">
+            <div class="card">
+              <div class="card-header">
+                <h3>📅 Agenda de Reservas</h3>
+                <button class="btn btn-sm btn-primary" id="btnNewReservation">+ Nueva Reserva</button>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha / Hora</th>
+                      <th>Cliente</th>
+                      <th>Mesa</th>
+                      <th>Jugadores</th>
+                      <th>Anticipo</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reservationsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="reception-side">
+              <div class="card">
+                <div class="card-header">
+                  <h3>⏳ Lista de Espera</h3>
+                  <button class="btn btn-sm btn-secondary" id="btnAddWaitlist">+ Anotar</button>
+                </div>
+                <div id="waitlistContainer" class="feed-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>👥 Clientes Frecuentes</h3>
+                  <button class="btn btn-sm btn-ghost" id="btnNewCustomer">+ Cliente</button>
+                </div>
+                <input type="search" id="customerSearch" class="input-sm" placeholder="Buscar por nombre o teléfono..." />
+                <div id="customersList" class="feed-list compact"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 4: CAJA & VENTAS POS -->
+        <section id="view-pos" class="view">
+          <div class="pos-layout">
+            <!-- Catálogo POS -->
+            <div class="card pos-catalog-card">
+              <div class="card-header wrap">
+                <h3>🛒 Punto de Venta (Bar, Tienda y Accesorios)</h3>
+                <div class="pos-search-row">
+                  <input type="search" id="posSearch" placeholder="Buscar producto o SKU..." />
+                  <select id="posCategoryFilter">
+                    <option value="all">Todas las categorías</option>
+                  </select>
+                </div>
+              </div>
+              <div id="posProductGrid" class="pos-product-grid"></div>
+            </div>
+
+            <!-- Ticket / Carrito -->
+            <div class="card pos-cart-card">
+              <div class="card-header">
+                <h3>🧾 Ticket de Venta</h3>
+                <button class="btn btn-xs btn-ghost" id="btnClearCart">Vaciar</button>
+              </div>
+
+              <div class="form-group">
+                <label for="posTargetSelect">Destino del Cobro</label>
+                <select id="posTargetSelect">
+                  <option value="direct">Venta Directa en Caja (Mostrador)</option>
+                </select>
+              </div>
+
+              <div id="posCartItems" class="pos-cart-items"></div>
+
+              <div class="pos-summary">
+                <div class="summary-row"><span>Subtotal</span><strong id="posSubtotal">$0.00</strong></div>
+                <div class="summary-row">
+                  <span>Descuento (<span id="posDiscountLabel">0%</span>)</span>
+                  <input type="number" id="posDiscountInput" min="0" max="100" value="0" class="input-mini" />
+                </div>
+                <div class="summary-row total"><span>TOTAL</span><strong id="posTotal">$0.00</strong></div>
+              </div>
+
+              <div id="posDirectPaymentBox">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="posPayMethod">Método</label>
+                    <select id="posPayMethod">
+                      <option value="Efectivo">Efectivo</option>
+                      <option value="Tarjeta">Tarjeta</option>
+                      <option value="Transferencia">Transferencia / QR</option>
+                      <option value="Mixto">Pago Mixto (Dividido)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="posCashReceivedGroup">
+                    <label for="posCashReceived">Recibido</label>
+                    <input type="number" id="posCashReceived" min="0" step="0.01" placeholder="0.00" />
+                  </div>
+                </div>
+                <div id="posMixedBox" class="mixed-pay-box hidden">
+                  <div class="form-row-3">
+                    <div class="form-group">
+                      <label for="posMixCash">Efectivo</label>
+                      <input type="number" id="posMixCash" min="0" step="0.01" value="0" />
+                    </div>
+                    <div class="form-group">
+                      <label for="posMixCard">Tarjeta</label>
+                      <input type="number" id="posMixCard" min="0" step="0.01" value="0" />
+                    </div>
+                    <div class="form-group">
+                      <label for="posMixTransfer">Transf./QR</label>
+                      <input type="number" id="posMixTransfer" min="0" step="0.01" value="0" />
+                    </div>
+                  </div>
+                </div>
+                <div class="summary-row muted" id="posChangeRow">
+                  <span>Cambio / Vuelto:</span>
+                  <strong id="posChangeText">$0.00</strong>
+                </div>
+              </div>
+
+              <button id="btnCompletePosSale" class="btn btn-primary btn-block btn-lg">Cobrar e Imprimir Ticket</button>
+            </div>
+          </div>
+
+          <!-- Resumen de Turno, Movimientos y Arqueo -->
+          <div class="cash-bottom-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>💰 Estado de Caja y Arqueo del Turno</h3>
+                <div class="btn-group">
+                  <button class="btn btn-sm btn-ghost" id="btnReprintLastTicket">🖨️ Último Ticket</button>
+                  <button class="btn btn-sm btn-secondary" id="btnCashPartialX">Corte X (Parcial)</button>
+                  <button class="btn btn-sm btn-secondary" id="btnCashMovement">+ Ingreso / Egreso</button>
+                  <button class="btn btn-sm btn-warning" id="btnOpenCashClose">Corte / Cierre de Caja</button>
+                </div>
+              </div>
+              <div id="cashShiftSummary" class="cash-summary-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>📑 Ventas y Movimientos del Turno</h3>
+                <button class="btn btn-xs btn-ghost" id="btnExportCashCsv" data-roles="admin">Exportar CSV</button>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Hora</th>
+                      <th>Concepto</th>
+                      <th>Método</th>
+                      <th>Cajero</th>
+                      <th>Monto</th>
+                      <th>Ticket</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cashTransactionsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 5: INVENTARIOS -->
+        <section id="view-inventory" class="view">
+          <div class="toolbar">
+            <div class="search-cluster">
+              <input type="search" id="invSearch" placeholder="Buscar producto o SKU..." />
+              <select id="invCatFilter">
+                <option value="all">Todas las categorías</option>
+              </select>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="invOnlyLowStock" />
+                <span>Solo stock bajo</span>
+              </label>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm btn-ghost" id="btnExportInvCsv" data-roles="admin">Exportar CSV</button>
+              <button class="btn btn-sm btn-secondary" id="btnNewInventoryMove" data-roles="admin">+ Movimiento Stock</button>
+              <button class="btn btn-sm btn-primary" id="btnNewProduct" data-roles="admin">+ Nuevo Producto</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Producto</th>
+                    <th>Categoría</th>
+                    <th data-roles="admin">Costo</th>
+                    <th>Precio Venta</th>
+                    <th>Stock</th>
+                    <th>Mínimo</th>
+                    <th>Estado</th>
+                    <th data-roles="admin">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="inventoryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-16" data-roles="admin">
+            <div class="card-header">
+              <h3>📜 Kardex / Historial de Movimientos de Inventario</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha / Hora</th>
+                    <th>Producto</th>
+                    <th>Tipo</th>
+                    <th>Cantidad</th>
+                    <th>Stock Resultante</th>
+                    <th>Motivo / Referencia</th>
+                    <th>Usuario</th>
+                  </tr>
+                </thead>
+                <tbody id="kardexTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 6: CÁMARAS CCTV & AUDITORÍAS ESPECÍFICAS -->
+        <section id="view-cameras" class="view">
+          <div class="toolbar">
+            <div class="filter-pills">
+              <button class="pill active" data-cam-layout="grid">Mural Completo</button>
+              <button class="pill" data-cam-layout="2x2">Cuadrícula 2x2</button>
+              <button class="pill" data-cam-layout="focus">Vista Enfoque 1x1</button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm btn-warning" id="btnRunAuditScan">🔍 Escanear Discrepancias</button>
+              <button class="btn btn-sm btn-secondary" id="btnSimulateFraud" title="Prueba cómo la cámara detecta actividad en una mesa marcada como Disponible">⚡ Simular Actividad Sin Cobro</button>
+              <button class="btn btn-sm btn-primary" id="btnExportAuditReport">📄 Reporte Auditoría</button>
+            </div>
+          </div>
+
+          <div class="cameras-workspace">
+            <div id="camerasGrid" class="cameras-grid layout-grid"></div>
+          </div>
+
+          <div class="audit-bottom-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>📸 Bóveda de Evidencias Fotográficas y Clips</h3>
+                <span class="tag" id="evidenceCountTag">0 evidencias</span>
+              </div>
+              <div id="auditEvidenceGallery" class="evidence-gallery"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header wrap">
+                <h3>🛡️ Bitácora de Auditoría Específica</h3>
+                <div class="audit-filters">
+                  <select id="auditFilterTable"><option value="all">Todas las mesas</option></select>
+                  <select id="auditFilterType">
+                    <option value="all">Todos los eventos</option>
+                    <option value="CAMERA_ALERT">Alertas de Cámara</option>
+                    <option value="SNAPSHOT">Capturas / Clips</option>
+                    <option value="TABLE">Operaciones de Mesa</option>
+                    <option value="CASH">Caja y Descuentos</option>
+                    <option value="INVENTORY">Ajustes Inventario</option>
+                    <option value="AUTH">Accesos / Sesiones</option>
+                  </select>
+                </div>
+              </div>
+              <div class="table-responsive max-h-340">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha / Hora</th>
+                      <th>Tipo</th>
+                      <th>Mesa / Cámara</th>
+                      <th>Usuario</th>
+                      <th>Detalle de Auditoría</th>
+                    </tr>
+                  </thead>
+                  <tbody id="auditLogBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 7: ADMINISTRACIÓN -->
+        <section id="view-admin" class="view">
+          <div class="admin-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>🏢 Configuración del Salón</h3>
+              </div>
+              <form id="adminSettingsForm" class="stack-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfgClubName">Nombre del Salón</label>
+                    <input type="text" id="cfgClubName" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgCurrency">Símbolo de Moneda</label>
+                    <input type="text" id="cfgCurrency" maxlength="5" required />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfgBillingMode">Regla de Cobro de Mesas</label>
+                    <select id="cfgBillingMode">
+                      <option value="minute">Exacto por minuto</option>
+                      <option value="quarter">Fracciones de 15 minutos</option>
+                      <option value="half">Fracciones de 30 minutos</option>
+                      <option value="hour">Hora completa redondeada</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgMinBillingMinutes">Mínimo por minuto (min)</label>
+                    <input type="number" id="cfgMinBillingMinutes" min="1" max="120" value="15" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfgMaxCashierDiscount">Descuento máx. Cajero (%)</label>
+                    <input type="number" id="cfgMaxCashierDiscount" min="0" max="100" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgHappyHourEnabled">Happy Hour / Promo</label>
+                    <select id="cfgHappyHourEnabled">
+                      <option value="false">Desactivado</option>
+                      <option value="true">Activado</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="cfgHappyHourStart">Inicio Happy Hour</label>
+                    <input type="time" id="cfgHappyHourStart" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgHappyHourEnd">Fin Happy Hour</label>
+                    <input type="time" id="cfgHappyHourEnd" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgHappyHourDiscount">Desc. Happy Hour (%)</label>
+                    <input type="number" id="cfgHappyHourDiscount" min="0" max="90" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfgNightStart">Inicio Tarifa Nocturna</label>
+                    <input type="time" id="cfgNightStart" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfgNightMultiplier">Recargo Nocturno (%)</label>
+                    <input type="number" id="cfgNightMultiplier" min="0" max="200" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Guardar Configuración</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>👤 Usuarios, Cajeros y Permisos</h3>
+                <button class="btn btn-sm btn-primary" id="btnNewUser">+ Nuevo Usuario</button>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Usuario</th>
+                      <th>Nombre</th>
+                      <th>Rol</th>
+                      <th>PIN</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsersBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>🎱 Administración de Mesas y Cámaras</h3>
+                <button class="btn btn-sm btn-secondary" id="btnAdminAddTable">+ Agregar Mesa</button>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Mesa</th>
+                      <th>Tipo</th>
+                      <th>Tarifa/Hora</th>
+                      <th>Cámara Asignada</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminTablesBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>☁️ Sincronización Nube (Google Sheets &amp; Modo Offline)</h3>
+                <span class="tag" id="adminSyncBadge">Sin configurar</span>
+              </div>
+              <p class="muted-text">Conecta un Google Sheets mediante Apps Script para guardar todos los datos en línea y visualizarlos desde cualquier navegador web. Si falla el internet, los cambios se guardan localmente y se sincronizan al volver la conexión.</p>
+              <form id="cloudSyncForm" class="stack-form">
+                <div class="form-group">
+                  <label for="cfgAppsScriptUrl">Link Web App de Google Apps Script (URL /exec)</label>
+                  <input type="url" id="cfgAppsScriptUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+                </div>
+                <div class="form-group">
+                  <label for="cfgSheetUrl">Link del Archivo Google Sheets (Opcional, para abrir la hoja)</label>
+                  <input type="url" id="cfgSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/..." />
+                </div>
+                <label class="checkbox-inline" style="margin-bottom:10px">
+                  <input type="checkbox" id="cfgAutoSync" checked />
+                  <span>Sincronización automática Online / Offline al recuperar internet</span>
+                </label>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-primary btn-sm" id="btnCloudPull">⬇️ Conectar y Cargar Datos</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnCloudPush">⬆️ Subir Estado Ahora</button>
+                  <button type="button" class="btn btn-warning btn-sm" id="btnShowAppsScript">📜 Ver Código Apps Script</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnOpenGoogleSheet">🔗 Abrir Google Sheet</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>💾 Respaldo y Restauración de Datos</h3>
+              </div>
+              <p class="muted-text">Todos los datos se guardan localmente en este navegador. Puedes exportar un respaldo completo en JSON o restaurar los datos iniciales de demostración.</p>
+              <div class="backup-actions">
+                <button class="btn btn-secondary" id="btnExportBackup">⬇️ Descargar Respaldo JSON</button>
+                <label class="btn btn-ghost file-btn">
+                  ⬆️ Importar Respaldo JSON
+                  <input type="file" id="inputImportBackup" accept=".json" hidden />
+                </label>
+                <button class="btn btn-danger" id="btnResetDemo">♻️ Restaurar Datos Demo</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL REUTILIZABLE -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-dialog" id="modalDialog">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button id="modalCloseBtn" class="icon-btn" title="Cerrar">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer hidden"></div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR TOAST -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ÁREA OCULTA PARA IMPRESIÓN DE TICKETS / REPORTES -->
+  <div id="printArea" class="print-area"></div>
+
+  <script src="js/store_v2.js"></script>
+  <script src="js/cameras_v2.js"></script>
+  <script src="js/app_v2.js"></script>
+</body>
+</html>

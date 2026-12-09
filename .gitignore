@@ -1,0 +1,7 @@
+cert.pem
+key.pem
+BOLA8_Root_CA.crt
+*.keystore
+android_tv_app/build/
+bola8_lan_state_v3.json
+__pycache__/

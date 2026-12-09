@@ -1,0 +1,88 @@
+/* BOLA 8 PRO v2.0 — Estilos adicionales */
+.mixed-pay-box {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.table-card.prepaid-expired {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45), 0 10px 25px rgba(239, 68, 68, 0.25);
+  animation: pulseExpiredV2 1.4s infinite;
+}
+
+@keyframes pulseExpiredV2 {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.85); }
+}
+
+.badge-expired {
+  background: #ef4444;
+  color: #fff;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+.order-card-v2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* IMPRESIÓN TÉRMICA EXACTA (1 SOLA HOJA, SIN PÁGINAS EN BLANCO) */
+@media print {
+  @page {
+    margin: 4mm;
+  }
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+  body > *:not(#printArea) {
+    display: none !important;
+  }
+  #printArea {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 78mm !important;
+    margin: 0 auto !important;
+    padding: 4px 6px !important;
+    color: #000 !important;
+    background: #fff !important;
+    visibility: visible !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+  body.printing-full-report #printArea {
+    max-width: 100% !important;
+  }
+}
+
